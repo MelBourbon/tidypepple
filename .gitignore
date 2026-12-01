@@ -22,3 +22,5 @@ public/downloads/
 
 # Zustand des GitHub-Beispiels (mcp/examples/github_sync.py).
 mcp/examples/*.state.json
+.claude/worktrees/
+.claude/settings.local.json
