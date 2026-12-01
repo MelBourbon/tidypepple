@@ -91,6 +91,11 @@ interface SyncContextValue {
   rotateKey: (passphrase: string) => Promise<string>;
   /** Ein anderes Gerät hat den Schlüssel erneuert; dieses wartet auf die Passphrase. */
   keyRotated: boolean;
+  /**
+   * Der Server kennt noch keinen Nachweis für den Vault-Key (Vault von vor 0007). Das Gerät
+   * fragt einmal nach der Passphrase und trägt ihn nach, siehe 0008_quota_and_key_check.sql.
+   */
+  keyCheckMissing: boolean;
   syncNow: () => Promise<void>;
   /**
    * Holt eine Anhang-Datei vom Server. `unavailable`: gerade wird nicht
@@ -154,6 +159,7 @@ export function SyncProvider({ children }: { children: ReactNode }): ReactNode {
   const [vaultCheck, setVaultCheck] = useState(0);
   const [unsyncedOther, setUnsyncedOther] = useState(0);
   const [keyRotated, setKeyRotated] = useState(false);
+  const [keyCheckMissing, setKeyCheckMissing] = useState(false);
   /** Hochgezählt, um die Engine neu aufzusetzen – nach einer Rotation mit dem neuen Schlüssel. */
   const [engineRun, setEngineRun] = useState(0);
 
@@ -248,17 +254,30 @@ export function SyncProvider({ children }: { children: ReactNode }): ReactNode {
     };
     void (async () => {
       try {
-        const { data, error: queryError } = await client.from('vaults').select('id, keyring').limit(1);
+        // `*` statt einer Spaltenliste: Ein Server ohne 0007 hat noch kein `key_check`, und eine
+        // Abfrage danach scheiterte dort ganz.
+        const { data, error: queryError } = await client.from('vaults').select('*').limit(1);
         if (queryError !== null) throw new Error(queryError.message);
         if (cancelled) return;
 
-        const remote = data?.[0] as { id: string; keyring: Keyring } | undefined;
+        const remote = data?.[0] as
+          | { id: string; keyring: Keyring; owner_id?: string; key_check?: string | null }
+          | undefined;
         if (remote !== undefined) {
           const local = await vault.loadKeyring();
           if (local !== undefined && local.vaultId === remote.keyring.vaultId && remote.keyring.keyVersion > local.keyVersion) {
             setKeyRotated(true);
           }
           await setMeta('keyring', remote.keyring);
+          // Ohne Nachweis auf dem Server kann eine erbeutete Sitzung einen eigenen eintragen und
+          // damit rotieren. Den Nachweis kann nur die Passphrase liefern (der gespeicherte
+          // Schlüssel lässt sich nicht auslesen), also einmal danach fragen.
+          if (remote.key_check === null && remote.owner_id === session.user.id) {
+            setKeyCheckMissing(true);
+            await vault.lock();
+            if (!cancelled) settle(false);
+            return;
+          }
           // Erst nach dem Schlüsselbund vom Server: `restore` prüft gegen genau diesen.
           const unlocked = await vault.restore();
           if (!cancelled) settle(unlocked);
@@ -448,6 +467,7 @@ export function SyncProvider({ children }: { children: ReactNode }): ReactNode {
    */
   const afterUnlock = (proof: string): void => {
     setKeyRotated(false);
+    setKeyCheckMissing(false);
     setState('ready');
     if (client === null || client === undefined) return;
     void vault.loadKeyring().then((keyring) =>
@@ -551,6 +571,7 @@ export function SyncProvider({ children }: { children: ReactNode }): ReactNode {
       }),
 
     keyRotated,
+    keyCheckMissing,
     rotateKey: async (passphrase) => {
       if (client === null || client === undefined) throw new Error('Kein Supabase-Projekt konfiguriert.');
       setError(null);

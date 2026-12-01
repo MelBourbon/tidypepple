@@ -381,6 +381,7 @@ export const en: Messages = {
     rotating: 'Renewing …',
     recoveryReplaced: 'Your key has been renewed. Your previous recovery key no longer works.',
     keyRotated: 'The key was renewed on another device. Enter your passphrase to keep syncing.',
+    keyCheckMissing: 'One time only: confirm your passphrase. From then on, nobody can renew your vault key without it.',
     create: 'Create vault',
 
     recoveryTitle: 'Recovery key',

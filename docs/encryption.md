@@ -29,8 +29,11 @@ vault key and re-encrypts everything on the server with it:
 2. `rotate_vault_key` stores it and deletes every API token of the vault (each wraps the old key).
    It requires a proof that the caller holds the current key: an HKDF value derived from it, of
    which the server stores only the SHA-256 (`key_check`). A stolen session alone cannot rotate.
-   Vaults from before 0007 get their proof on the next unlock with passphrase or recovery key;
-   until then the first rotation is accepted without one.
+   Without a stored proof there is no rotation at all (`0008_quota_and_key_check.sql`). Vaults
+   from before 0007 get their proof on the next unlock with passphrase or recovery key; the app
+   asks for the passphrase once on the owner's devices for that. Only the owner can register the
+   first proof. The server cannot check it, so a session stolen before any of the owner's
+   devices registered one could still register its own.
 3. The sync engine re-encrypts every record the server holds under an older version
    (`reencrypt_records`), keeping its HLC and `server_seq`: no device has to pull again, and an
    edit another device made offline does not lose against the rotation. Then every attachment

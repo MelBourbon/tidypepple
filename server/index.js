@@ -15,7 +15,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { stat } from 'node:fs/promises';
 import { createReadStream, readFileSync } from 'node:fs';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 
 const ROOT = resolve(process.env.ROOT ?? 'dist');
 const HTTP_PORT = Number(process.env.HTTP_PORT ?? 5175);
@@ -37,9 +37,17 @@ const MIME = {
 
 async function resolveFile(urlPath) {
   // `normalize` nach dem Dekodieren: sonst käme man mit %2e%2e aus dem Root heraus.
-  const decoded = decodeURIComponent(urlPath.split('?')[0]);
+  let decoded;
+  try {
+    decoded = decodeURIComponent(urlPath.split('?')[0]);
+  } catch {
+    // Kaputtes Prozent-Encoding (`/%E0%A4%A`). Ohne diesen Fang warf `handle`, die Ablehnung
+    // blieb unbehandelt, und ein einziger Aufruf beendete den ganzen Server.
+    return undefined;
+  }
   const candidate = resolve(join(ROOT, normalize(decoded)));
-  if (!candidate.startsWith(ROOT)) return null;
+  // Mit Trenner: sonst ginge auch ein Nachbarordner wie `dist-alt` als „innerhalb“ durch.
+  if (candidate !== ROOT && !candidate.startsWith(ROOT + sep)) return null;
 
   try {
     const info = await stat(candidate);
@@ -76,7 +84,13 @@ async function handle(req, res) {
     return;
   }
 
-  const file = (await resolveFile(req.url ?? '/')) ?? join(ROOT, 'index.html');
+  const resolved = await resolveFile(req.url ?? '/');
+  if (resolved === undefined) {
+    res.statusCode = 400;
+    res.end('Ungültige Adresse');
+    return;
+  }
+  const file = resolved ?? join(ROOT, 'index.html');
   const ext = extname(file);
 
   res.setHeader('Content-Type', MIME[ext] ?? 'application/octet-stream');
@@ -94,7 +108,15 @@ async function handle(req, res) {
     .pipe(res);
 }
 
-createHttpServer(handle).listen(HTTP_PORT, '0.0.0.0', () => {
+// Was `handle` sonst noch werfen mag: als 500 beantworten statt den Prozess zu beenden.
+const safeHandle = (req, res) =>
+  handle(req, res).catch((cause) => {
+    console.error('Anfrage fehlgeschlagen:', cause);
+    if (!res.headersSent) res.statusCode = 500;
+    res.end();
+  });
+
+createHttpServer(safeHandle).listen(HTTP_PORT, '0.0.0.0', () => {
   console.log(`HTTP  http://0.0.0.0:${HTTP_PORT}`);
 });
 
@@ -103,7 +125,7 @@ try {
     key: readFileSync(join(CERT_DIR, 'key.pem')),
     cert: readFileSync(join(CERT_DIR, 'cert.pem')),
   };
-  createHttpsServer(options, handle).listen(HTTPS_PORT, '0.0.0.0', () => {
+  createHttpsServer(options, safeHandle).listen(HTTPS_PORT, '0.0.0.0', () => {
     console.log(`HTTPS https://0.0.0.0:${HTTPS_PORT}`);
   });
 } catch (cause) {
