@@ -92,6 +92,7 @@ select to_regclass('private.settings');                                 -- sync 
 select to_regclass('private.vault_usage');                              -- record quota (0005)
 select to_regprocedure('public.update_keyring(uuid, jsonb)');           -- change passphrase (0006)
 select to_regprocedure('public.rotate_vault_key(uuid, text, jsonb, text)'); -- key renewal (0007)
+select to_regprocedure('private.vault_attachment_bytes_except(uuid, text)'); -- quotas, proof (0008)
 ```
 
 If `0002_sync_settings.sql` has to be applied again, `require_subscription` is back to

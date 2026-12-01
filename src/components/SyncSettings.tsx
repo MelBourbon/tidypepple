@@ -536,6 +536,7 @@ function Unlock(): React.ReactNode {
     >
       <h3 className="mb-3 text-heading-14">{t.sync.unlockTitle}</h3>
       {sync.keyRotated && <p className="mb-3 text-sm">{t.sync.keyRotated}</p>}
+      {sync.keyCheckMissing && !sync.keyRotated && <p className="mb-3 text-sm">{t.sync.keyCheckMissing}</p>}
       <label className="mb-1 block text-overline" htmlFor="unlock-secret">
         {useRecovery ? t.sync.recoveryKeyLabel : t.sync.passphrase}
       </label>

@@ -391,6 +391,7 @@ export const de = {
     rotating: 'Wird erneuert …',
     recoveryReplaced: 'Der Schlüssel ist erneuert. Dein bisheriger Wiederherstellungsschlüssel gilt nicht mehr.',
     keyRotated: 'Der Schlüssel wurde auf einem anderen Gerät erneuert. Gib deine Passphrase ein, um weiter zu synchronisieren.',
+    keyCheckMissing: 'Einmalig: Bestätige deine Passphrase. Damit kann ab jetzt niemand ohne sie den Schlüssel deines Vaults erneuern.',
     create: 'Vault anlegen',
 
     recoveryTitle: 'Wiederherstellungsschlüssel',
