@@ -24,3 +24,6 @@ public/downloads/
 mcp/examples/*.state.json
 .claude/worktrees/
 .claude/settings.local.json
+
+# Lokaler Wissensgraph von graphify, nur zum Nachschlagen.
+graphify-out/
